@@ -91,8 +91,9 @@ jobs:
         if: failure()
         run: |
           which ninja cmake || true
-          find target -path '*sdl2-sys*' -maxdepth 5 2>/dev/null || true
-          grep -rnE "CMake Error|error:|No such file|ninja" target/release/build/sdl2-sys-* 2>/dev/null | tail -n 15 || true
+          find . -maxdepth 5 -path '*sdl2-sys*' 2>/dev/null | head -n 30 || true
+          grep -rnE "CMake Error|error:|No such file|ninja" target android/target 2>/dev/null | tail -n 25 || true
+
 
       - name: Upload Android APK artifact
         if: success()
