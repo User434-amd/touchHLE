@@ -43,14 +43,20 @@ jobs:
           echo "Installed NDKs:"
           ls -la "$SDK_ROOT/ndk" 2>/dev/null || true
 
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+
           if [ ! -f "$SDK_ROOT/ndk/25.2.9519653/source.properties" ]; then
-            yes | sdkmanager --sdk_root="$SDK_ROOT" "ndk;25.2.9519653" "cmake;3.31.6"
+            if [ -n "$SDKMANAGER" ]; then
+              yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;25.2.9519653" "cmake;3.31.6"
+            else
+              echo "sdkmanager not found under $SDK_ROOT"
+            fi
           fi
 
           if [ -f "$SDK_ROOT/ndk/25.2.9519653/source.properties" ]; then
             NDK_DIR="$SDK_ROOT/ndk/25.2.9519653"
           else
-            NDK_DIR="$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d | head -n 1)"
+            NDK_DIR="$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | head -n 1 || true)"
           fi
 
           echo "Using NDK_DIR=$NDK_DIR"
@@ -69,6 +75,9 @@ jobs:
 
       - name: Build for Android
         run: |
+          SDK_ROOT="${SDK_ROOT:-/usr/local/lib/android/sdk}"
+          NDK_DIR="${NDK_DIR:-$SDK_ROOT/ndk/25.2.9519653}"
+
           export ANDROID_SDK_ROOT="$SDK_ROOT"
           export ANDROID_NDK_ROOT="$NDK_DIR"
           export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
