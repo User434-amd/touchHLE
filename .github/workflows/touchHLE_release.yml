@@ -26,9 +26,9 @@ jobs:
             gradle
             vendor/cmake
             vendor/boost
-          key: touchhle-android-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'Cargo.lock') }}
+          key: touchhle-android-v2-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'Cargo.lock') }}
           restore-keys: |
-            touchhle-android-${{ runner.os }}-
+            touchhle-android-v2-${{ runner.os }}-
 
       - name: Set up Gradle 8.11.1 if missing
         run: |
@@ -85,6 +85,19 @@ jobs:
           if ! cargo ndk --version >/dev/null 2>&1; then
             cargo install cargo-ndk --locked
           fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Verify cargo-ndk and PATH
+        run: |
+          export PATH="$HOME/.cargo/bin:/root/.cargo/bin:/usr/local/cargo/bin:$PATH"
+          echo "HOME=$HOME CARGO_HOME=${CARGO_HOME:-unset}"
+          which cargo rustc || true
+          CARGO_NDK_BIN="$(command -v cargo-ndk || find / -name cargo-ndk -type f 2>/dev/null | head -n 1 || true)"
+          echo "CARGO_NDK_BIN=${CARGO_NDK_BIN:-NOT_FOUND}"
+          if [ -n "$CARGO_NDK_BIN" ] && [ ! -x "/usr/local/bin/cargo-ndk" ]; then
+            sudo ln -sf "$CARGO_NDK_BIN" /usr/local/bin/cargo-ndk || true
+          fi
+          cargo ndk --version || true
 
       - name: Build for Android
         run: |
@@ -99,7 +112,7 @@ jobs:
           unset GRADLE_HOME
 
           TOOLCHAIN="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
-          export PATH="$HOME/.cargo/bin:${{ github.workspace }}/vendor/cmake/bin:$ANDROID_SDK_ROOT/cmake/3.31.6/bin:$PATH"
+          export PATH="$HOME/.cargo/bin:/usr/local/bin:${{ github.workspace }}/vendor/cmake/bin:$ANDROID_SDK_ROOT/cmake/3.31.6/bin:$PATH"
           export CMAKE="${{ github.workspace }}/vendor/cmake/bin/cmake"
           export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$TOOLCHAIN"
           export TARGET_CMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
@@ -130,9 +143,9 @@ jobs:
       - name: Show real build error
         if: failure()
         run: |
-          grep -nE "FAILURE:|Execution failed for task|CXX1102|NDK is not installed|error:|CMake Error|No such file" /tmp/gradle.log | head -n 30 || true
-          echo "--- Tail of /tmp/gradle.log ---"
-          tail -n 35 /tmp/gradle.log || true
+          grep -nE "error:|Caused by:|FAILURE:|Execution failed for task" /tmp/gradle.log | head -n 40 || true
+          echo "--- Around buildCargoNdkRelease ---"
+          grep -n -C 15 "buildCargoNdkRelease" /tmp/gradle.log | tail -n 60 || true
 
       - name: Debug sdl2-sys build failure
         if: failure()
