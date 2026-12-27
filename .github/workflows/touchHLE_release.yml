@@ -24,24 +24,24 @@ jobs:
           git checkout "$GITHUB_SHA"
 
       - name: Get Submodules
-        run: git submodule update --init
+        run: git submodule update --init --recursive
 
       - name: Try to get cached copy of Boost
         id: cache-boost
         uses: actions/cache@v4
         with:
           path: vendor/boost
-          key: boost_1_81_0_v2
+          key: boost_1_81_0_v3
 
       - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
         name: Download Boost
-        run: curl -L -o boost_1_81_0.7z "https://archives.boost.io/release/1.81.0/source/boost_1_81_0.7z"
+        run: curl -fSL -o boost_1_81_0.7z "https://archives.boost.io/release/1.81.0/source/boost_1_81_0.7z"
 
       - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
         name: Extract Boost
         run: |
           mkdir -p vendor
-          7z -ovendor x boost_1_81_0.7z
+          7z -ovendor x -y boost_1_81_0.7z
           rm -rf vendor/boost
           mv vendor/boost_1_81_0 vendor/boost
 
@@ -50,84 +50,93 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vendor/cmake
-          key: cmake_3_31_6_linux_v2
+          key: cmake_3_31_6_linux_v3
 
       - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
         name: Download Cmake
-        run: curl -L -O "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz"
+        run: curl -fSL -o cmake-3.31.6-linux-x86_64.tar.gz "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz"
 
       - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
         name: Extract Cmake
         run: |
           mkdir -p vendor
-          tar xzvf "cmake-3.31.6-linux-x86_64.tar.gz" -C vendor
+          tar -xzf "cmake-3.31.6-linux-x86_64.tar.gz" -C vendor
           rm -rf vendor/cmake
           mv vendor/cmake-3.31.6-linux-x86_64 vendor/cmake
 
       - name: Verify vendor tools
-        run: ls -la vendor vendor/boost vendor/cmake/bin
+        run: |
+          test -d vendor/boost
+          test -x vendor/cmake/bin/cmake
+          ls -la vendor vendor/boost vendor/cmake/bin
 
       - name: Install AArch64 Android Rust toolchain
         run: rustup target add aarch64-linux-android
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk@3.5.4
+        run: cargo install cargo-ndk@3.5.4 --locked
 
       - name: Try to get a cached copy of Gradle
         id: cache-gradle
         uses: actions/cache@v4
         with:
           path: gradle
-          key: gradle-8.11.1_v2
+          key: gradle-8.11.1_v3
 
       - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
         name: Download Gradle
-        run: curl -L -o gradle-8.11.1-bin.zip "https://services.gradle.org/distributions/gradle-8.11.1-bin.zip"
+        run: curl -fSL -o gradle-8.11.1-bin.zip "https://services.gradle.org/distributions/gradle-8.11.1-bin.zip"
 
       - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
         name: Extract Gradle
         run: |
           mkdir -p gradle
-          7z -ogradle x gradle-8.11.1-bin.zip
+          7z -ogradle x -y gradle-8.11.1-bin.zip
 
       - name: Try to get a cached copy of Android NDK
         id: cache-android-ndk
         uses: actions/cache@v4
         with:
           path: android-ndk
-          key: android-ndk-r25c_v2
+          key: android-ndk-r25c_v3
 
       - if: ${{ steps.cache-android-ndk.outputs.cache-hit != 'true' }}
         name: Download Android NDK
-        run: curl -L -o android-ndk-r25c-linux.zip "https://dl.google.com/android/repository/android-ndk-r25c-linux.zip"
+        run: curl -fSL -o android-ndk-r25c-linux.zip "https://dl.google.com/android/repository/android-ndk-r25c-linux.zip"
 
       - if: ${{ steps.cache-android-ndk.outputs.cache-hit != 'true' }}
         name: Extract Android NDK
         run: |
           mkdir -p android-ndk
-          unzip -q android-ndk-r25c-linux.zip -d android-ndk
+          unzip -q -o android-ndk-r25c-linux.zip -d android-ndk
 
       - name: Link Android NDK
         run: |
           NDK_SRC="$(find "$PWD/android-ndk" -maxdepth 3 -name "source.properties" -exec dirname {} \; | head -n 1)"
           echo "NDK_SRC=$NDK_SRC"
           test -n "$NDK_SRC"
-          for SDK_DIR in "$ANDROID_SDK_ROOT" "/usr/local/lib/android/sdk"; do
-            mkdir -p "$SDK_DIR/ndk"
-            rm -rf "$SDK_DIR/ndk/25.2.9519653" "$SDK_DIR/ndk/25.0.5.1"
-            ln -sfn "$NDK_SRC" "$SDK_DIR/ndk/25.2.9519653"
-            ln -sfn "$NDK_SRC" "$SDK_DIR/ndk/25.0.5.1"
-          done
-          ls -la "$ANDROID_SDK_ROOT/ndk"
+          cat "$NDK_SRC/source.properties"
 
-      - name: Generate local.properties file
-        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local properties 
-      
+          SDK_BASE="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          for SDK_DIR in "$SDK_BASE" "/usr/local/lib/android/sdk"; do
+            mkdir -p "$SDK_DIR/ndk"
+            rm -rf "$SDK_DIR/ndk/25.2.9519653"
+            ln -sfn "$NDK_SRC" "$SDK_DIR/ndk/25.2.9519653"
+          done
+          ls -la "$SDK_BASE/ndk"
+
       - name: Debug NDK and repo references
         run: |
-          grep -rn "25\.0\.5\.1" . || echo "No literal 25.0.5.1 in repo"
-          ls -la "$ANDROID_SDK_ROOT/ndk" "/usr/local/lib/android/sdk/ndk" || true
-          cat "$(find "$PWD/android-ndk" -maxdepth 3 -name "source.properties" | head -n 1)" || true
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+          echo "ANDROID_NDK_ROOT=${ANDROID_NDK_ROOT:-}"
+          echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-}"
+          grep -rn "25\.0\.5\.1" android/ .github/ 2>/dev/null || echo "No literal 25.0.5.1 in android/ or .github/"
+          env | grep -iE "ndk|sdk|gradle|cmake" || true
+
+      - name: Generate local.properties file
+        run: |
+          SDK_BASE="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          echo "sdk.dir=$SDK_BASE" > android/local.properties
 
       - name: Build for Android
         run: |
@@ -136,10 +145,12 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
         env:
           ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
-          CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
-
+          ANDROID_NDK_HOME: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
+          CMAKE: '${{ github.workspace }}/vendor/cmake/bin/cmake'
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: touchHLE_Android_AArch64
           path: touchHLE.apk
+          if-no-files-found: ignore
