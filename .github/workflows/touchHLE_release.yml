@@ -15,6 +15,28 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache Gradle, NDK, CMake, and Boost
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            gradle
+            vendor/cmake
+            vendor/boost
+          key: touchhle-android-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'Cargo.lock') }}
+          restore-keys: |
+            touchhle-android-${{ runner.os }}-
+
+      - name: Set up Gradle 8.11.1 if missing
+        run: |
+          if [ ! -x "android/gradlew" ] && [ ! -x "gradle/gradle-8.11.1/bin/gradle" ]; then
+            mkdir -p gradle
+            curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/gradle.zip
+            unzip -q /tmp/gradle.zip -d gradle
+            rm -f /tmp/gradle.zip
+          fi
+
       - name: Generate local.properties file
         run: |
           cat <<EOF > android/local.properties
@@ -48,8 +70,22 @@ jobs:
           export ANDROID_PLATFORM="android-24"
 
           cd android
-          ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
+          if [ -x "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleRelease --stacktrace
+          elif [ -x "../gradle/gradle-8.11.1/bin/gradle" ]; then
+            chmod +x ../gradle/gradle-8.11.1/bin/gradle
+            ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
+          else
+            echo "Gradle not found; workspace contents:"
+            ls -la .. .
+            exit 127
+          fi
+
+          APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          echo "Found APK: $APK_PATH"
+          test -n "$APK_PATH"
+          cp "$APK_PATH" ../touchHLE.apk
 
       - name: Debug sdl2-sys build failure
         if: failure()
