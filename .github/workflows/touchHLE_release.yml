@@ -143,10 +143,14 @@ jobs:
           unset GRADLE_HOME
 
           TOOLCHAIN="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
-          export PATH="${{ github.workspace }}/vendor/cmake/bin:$PATH"
+          export PATH="${{ github.workspace }}/vendor/cmake/bin:$ANDROID_SDK_ROOT/cmake/3.31.6/bin:$PATH"
           export CMAKE="${{ github.workspace }}/vendor/cmake/bin/cmake"
           export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$TOOLCHAIN"
           export TARGET_CMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
+          export CMAKE_GENERATOR="Ninja"
+          export CMAKE_GENERATOR_aarch64_linux_android="Ninja"
+          export ANDROID_ABI="arm64-v8a"
+          export ANDROID_PLATFORM="android-24"
 
           cd android
           ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
