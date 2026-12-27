@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vendor/boost
-          key: boost_1_81_0
+          key: boost_1_81_0_v2
 
       - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
         name: Download Boost
@@ -39,14 +39,18 @@ jobs:
 
       - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
         name: Extract Boost
-        run: 7z -ovendor x boost_1_81_0.7z && mv vendor/boost_1_81_0 vendor/boost
+        run: |
+          mkdir -p vendor
+          7z -ovendor x boost_1_81_0.7z
+          rm -rf vendor/boost
+          mv vendor/boost_1_81_0 vendor/boost
 
       - name: Try to get cached copy of cmake
         id: cache-cmake
         uses: actions/cache@v4
         with:
           path: vendor/cmake
-          key: cmake_3_31_6_linux
+          key: cmake_3_31_6_linux_v2
 
       - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
         name: Download Cmake
@@ -54,7 +58,14 @@ jobs:
 
       - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
         name: Extract Cmake
-        run: tar xzvf "cmake-3.31.6-linux-x86_64.tar.gz" -C vendor && mv vendor/cmake-3.31.6-linux-x86_64 vendor/cmake
+        run: |
+          mkdir -p vendor
+          tar xzvf "cmake-3.31.6-linux-x86_64.tar.gz" -C vendor
+          rm -rf vendor/cmake
+          mv vendor/cmake-3.31.6-linux-x86_64 vendor/cmake
+
+      - name: Verify vendor tools
+        run: ls -la vendor vendor/boost vendor/cmake/bin
 
       - name: Install AArch64 Android Rust toolchain
         run: rustup target add aarch64-linux-android
@@ -67,7 +78,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: gradle
-          key: gradle-8.11.1
+          key: gradle-8.11.1_v2
 
       - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
         name: Download Gradle
@@ -75,14 +86,16 @@ jobs:
 
       - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
         name: Extract Gradle
-        run: 7z -ogradle x gradle-8.11.1-bin.zip
+        run: |
+          mkdir -p gradle
+          7z -ogradle x gradle-8.11.1-bin.zip
 
       - name: Try to get a cached copy of Android NDK
         id: cache-android-ndk
         uses: actions/cache@v4
         with:
           path: android-ndk
-          key: android-ndk-r25c
+          key: android-ndk-r25c_v2
 
       - if: ${{ steps.cache-android-ndk.outputs.cache-hit != 'true' }}
         name: Download Android NDK
@@ -90,7 +103,9 @@ jobs:
 
       - if: ${{ steps.cache-android-ndk.outputs.cache-hit != 'true' }}
         name: Extract Android NDK
-        run: mkdir -p android-ndk && unzip -q android-ndk-r25c-linux.zip -d android-ndk
+        run: |
+          mkdir -p android-ndk
+          unzip -q android-ndk-r25c-linux.zip -d android-ndk
 
       - name: Link Android NDK
         run: |
@@ -105,15 +120,16 @@ jobs:
           done
           ls -la "$ANDROID_SDK_ROOT/ndk"
 
-
-
       - name: Generate local.properties file
-        run: echo 'sdk.dir='$ANDROID_SDK_ROOT > android/local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
       - name: Build for Android
-        run: cd android && ../gradle/gradle-8.11.1/bin/gradle assembleRelease && mv app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
+        run: |
+          cd android
+          ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
         env:
-          ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
+          ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/25.0.5.1'
           CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
 
       - uses: actions/upload-artifact@v4
