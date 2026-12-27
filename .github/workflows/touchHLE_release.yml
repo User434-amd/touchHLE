@@ -145,13 +145,13 @@ jobs:
           TOOLCHAIN="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
           export PATH="${{ github.workspace }}/vendor/cmake/bin:$PATH"
           export CMAKE="${{ github.workspace }}/vendor/cmake/bin/cmake"
-          export CMAKE_TOOLCHAIN_FILE_aarch64-linux-android="$TOOLCHAIN"
           export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$TOOLCHAIN"
           export TARGET_CMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
 
           cd android
           ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
+
 
 
 
