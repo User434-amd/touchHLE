@@ -94,10 +94,12 @@ jobs:
 
       
       - name: Link Android NDK
-        run: |
-          mkdir -p "$ANDROID_SDK_ROOT/ndk"
-          ln -sfn "$PWD/android-ndk/android-ndk-r25c" "$ANDROID_SDK_ROOT/ndk/25.2.9519653"
-          ln -sfn "$PWD/android-ndk/android-ndk-r25c" "$ANDROID_SDK_ROOT/ndk/25.0.5.1"
+    run: |
+      mkdir -p "$ANDROID_SDK_ROOT/ndk"
+      ln -sfn "$PWD/android-ndk/android-ndk-r25c" "$ANDROID_SDK_ROOT/ndk/25.2.9519653"
+      ln -sfn "$PWD/android-ndk/android-ndk-r25c" "$ANDROID_SDK_ROOT/ndk/25.0.5.1"
+      ls -la "$ANDROID_SDK_ROOT/ndk"
+Verification: The committed file on trunk shows both ln -sfn lines and the ls -la check under Link Android NDK.
 
 
       - name: Generate local.properties file
