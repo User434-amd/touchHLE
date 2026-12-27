@@ -15,12 +15,14 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Cache Gradle, NDK, CMake, and Boost
+      - name: Cache Gradle, Cargo, NDK, CMake, and Boost
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            ~/.cargo/bin
+            ~/.cargo/registry/cache
             gradle
             vendor/cmake
             vendor/boost
@@ -73,6 +75,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Rust target and cargo-ndk
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          fi
+          rustup target add aarch64-linux-android
+          if ! cargo ndk --version >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked
+          fi
+
       - name: Build for Android
         run: |
           SDK_ROOT="${SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -86,7 +99,7 @@ jobs:
           unset GRADLE_HOME
 
           TOOLCHAIN="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
-          export PATH="${{ github.workspace }}/vendor/cmake/bin:$ANDROID_SDK_ROOT/cmake/3.31.6/bin:$PATH"
+          export PATH="$HOME/.cargo/bin:${{ github.workspace }}/vendor/cmake/bin:$ANDROID_SDK_ROOT/cmake/3.31.6/bin:$PATH"
           export CMAKE="${{ github.workspace }}/vendor/cmake/bin/cmake"
           export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$TOOLCHAIN"
           export TARGET_CMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
@@ -118,11 +131,14 @@ jobs:
         if: failure()
         run: |
           grep -nE "FAILURE:|Execution failed for task|CXX1102|NDK is not installed|error:|CMake Error|No such file" /tmp/gradle.log | head -n 30 || true
+          echo "--- Tail of /tmp/gradle.log ---"
+          tail -n 35 /tmp/gradle.log || true
 
       - name: Debug sdl2-sys build failure
         if: failure()
         run: |
-          which ninja cmake || true
+          which ninja cmake cargo || true
+          cargo ndk --version || true
           find . -maxdepth 5 -path '*sdl2-sys*' 2>/dev/null | head -n 30 || true
           grep -rnE "CMake Error|error:|No such file|ninja" target android/target 2>/dev/null | tail -n 25 || true
 
