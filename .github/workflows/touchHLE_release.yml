@@ -15,145 +15,46 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Cache Gradle, Cargo, NDK, CMake, and Boost
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.cargo/bin
-            ~/.cargo/registry/cache
-            gradle
-            vendor/cmake
-            vendor/boost
-          key: touchhle-android-v2-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'Cargo.lock') }}
-          restore-keys: |
-            touchhle-android-v2-${{ runner.os }}-
-
-      - name: Set up Gradle 8.11.1 if missing
-        run: |
-          if [ ! -x "android/gradlew" ] && [ ! -x "gradle/gradle-8.11.1/bin/gradle" ]; then
-            mkdir -p gradle
-            curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/gradle.zip
-            unzip -q /tmp/gradle.zip -d gradle
-            rm -f /tmp/gradle.zip
-          fi
-
-      - name: Ensure Android NDK is installed
-        run: |
-          SDK_ROOT="/usr/local/lib/android/sdk"
-          echo "Installed NDKs:"
-          ls -la "$SDK_ROOT/ndk" 2>/dev/null || true
-
-          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
-
-          if [ ! -f "$SDK_ROOT/ndk/25.2.9519653/source.properties" ]; then
-            if [ -n "$SDKMANAGER" ]; then
-              yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;25.2.9519653" "cmake;3.31.6"
-            else
-              echo "sdkmanager not found under $SDK_ROOT"
-            fi
-          fi
-
-          if [ -f "$SDK_ROOT/ndk/25.2.9519653/source.properties" ]; then
-            NDK_DIR="$SDK_ROOT/ndk/25.2.9519653"
-          else
-            NDK_DIR="$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | head -n 1 || true)"
-          fi
-
-          echo "Using NDK_DIR=$NDK_DIR"
-          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "NDK_DIR=$NDK_DIR" >> "$GITHUB_ENV"
-
-          cat <<EOF > android/local.properties
-          sdk.dir=$SDK_ROOT
-          EOF
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Rust target and cargo-ndk
+      - name: Set up Rust and cargo-ndk
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
           fi
           rustup target add aarch64-linux-android
-          if ! cargo ndk --version >/dev/null 2>&1; then
-            cargo install cargo-ndk --locked
-          fi
+          cargo install cargo-ndk --locked
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Verify cargo-ndk and PATH
+      - name: Configure SDK and local.properties
         run: |
-          export PATH="$HOME/.cargo/bin:/root/.cargo/bin:/usr/local/cargo/bin:$PATH"
-          echo "HOME=$HOME CARGO_HOME=${CARGO_HOME:-unset}"
-          which cargo rustc || true
-          CARGO_NDK_BIN="$(command -v cargo-ndk || find / -name cargo-ndk -type f 2>/dev/null | head -n 1 || true)"
-          echo "CARGO_NDK_BIN=${CARGO_NDK_BIN:-NOT_FOUND}"
-          if [ -n "$CARGO_NDK_BIN" ] && [ ! -x "/usr/local/bin/cargo-ndk" ]; then
-            sudo ln -sf "$CARGO_NDK_BIN" /usr/local/bin/cargo-ndk || true
-          fi
-          cargo ndk --version || true
+          SDK_ROOT="/usr/local/lib/android/sdk"
+          NDK_DIR="$SDK_ROOT/ndk/25.2.9519653"
+          cat <<EOF > android/local.properties
+          sdk.dir=$SDK_ROOT
+          EOF
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
 
       - name: Build for Android
         run: |
-          SDK_ROOT="${SDK_ROOT:-/usr/local/lib/android/sdk}"
-          NDK_DIR="${NDK_DIR:-$SDK_ROOT/ndk/25.2.9519653}"
-
-          export ANDROID_SDK_ROOT="$SDK_ROOT"
-          export ANDROID_NDK_ROOT="$NDK_DIR"
-          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
-          export ANDROID_NDK="$ANDROID_NDK_ROOT"
-          export ANDROID_NDK_LATEST_HOME="$ANDROID_NDK_ROOT"
-          unset GRADLE_HOME
-
           TOOLCHAIN="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
-          export PATH="$HOME/.cargo/bin:/usr/local/bin:${{ github.workspace }}/vendor/cmake/bin:$ANDROID_SDK_ROOT/cmake/3.31.6/bin:$PATH"
-          export CMAKE="${{ github.workspace }}/vendor/cmake/bin/cmake"
+          export PATH="$HOME/.cargo/bin:/usr/local/bin:$ANDROID_SDK_ROOT/cmake/3.31.6/bin:$PATH"
           export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$TOOLCHAIN"
-          export TARGET_CMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
-          export CMAKE_GENERATOR="Ninja"
           export CMAKE_GENERATOR_aarch64_linux_android="Ninja"
-          export ANDROID_ABI="arm64-v8a"
-          export ANDROID_PLATFORM="android-24"
 
           cd android
-          set -o pipefail
-          if [ -x "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleRelease --stacktrace 2>&1 | tee /tmp/gradle.log
-          elif [ -x "../gradle/gradle-8.11.1/bin/gradle" ]; then
-            chmod +x ../gradle/gradle-8.11.1/bin/gradle
-            ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace 2>&1 | tee /tmp/gradle.log
-          else
-            echo "Gradle not found; workspace contents:"
-            ls -la .. .
-            exit 127
-          fi
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --stacktrace
 
           APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
-          echo "Found APK: $APK_PATH"
           test -n "$APK_PATH"
           cp "$APK_PATH" ../touchHLE.apk
-
-      - name: Show real build error
-        if: failure()
-        run: |
-          grep -nE "error:|Caused by:|FAILURE:|Execution failed for task" /tmp/gradle.log | head -n 40 || true
-          echo "--- Around buildCargoNdkRelease ---"
-          grep -n -C 15 "buildCargoNdkRelease" /tmp/gradle.log | tail -n 60 || true
-
-      - name: Debug sdl2-sys build failure
-        if: failure()
-        run: |
-          which ninja cmake cargo || true
-          cargo ndk --version || true
-          find . -maxdepth 5 -path '*sdl2-sys*' 2>/dev/null | head -n 30 || true
-          grep -rnE "CMake Error|error:|No such file|ninja" target android/target 2>/dev/null | tail -n 25 || true
 
       - name: Upload Android APK artifact
         if: success()
