@@ -37,11 +37,28 @@ jobs:
             rm -f /tmp/gradle.zip
           fi
 
-      - name: Generate local.properties file
+      - name: Ensure Android NDK is installed
         run: |
+          SDK_ROOT="/usr/local/lib/android/sdk"
+          echo "Installed NDKs:"
+          ls -la "$SDK_ROOT/ndk" 2>/dev/null || true
+
+          if [ ! -f "$SDK_ROOT/ndk/25.2.9519653/source.properties" ]; then
+            yes | sdkmanager --sdk_root="$SDK_ROOT" "ndk;25.2.9519653" "cmake;3.31.6"
+          fi
+
+          if [ -f "$SDK_ROOT/ndk/25.2.9519653/source.properties" ]; then
+            NDK_DIR="$SDK_ROOT/ndk/25.2.9519653"
+          else
+            NDK_DIR="$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d | head -n 1)"
+          fi
+
+          echo "Using NDK_DIR=$NDK_DIR"
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_DIR=$NDK_DIR" >> "$GITHUB_ENV"
+
           cat <<EOF > android/local.properties
-          sdk.dir=/usr/local/lib/android/sdk
-          ndk.dir=/usr/local/lib/android/sdk/ndk/25.2.9519653
+          sdk.dir=$SDK_ROOT
           EOF
 
       - name: Set up JDK 17
@@ -52,8 +69,8 @@ jobs:
 
       - name: Build for Android
         run: |
-          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
-          export ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653
+          export ANDROID_SDK_ROOT="$SDK_ROOT"
+          export ANDROID_NDK_ROOT="$NDK_DIR"
           export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
           export ANDROID_NDK="$ANDROID_NDK_ROOT"
           export ANDROID_NDK_LATEST_HOME="$ANDROID_NDK_ROOT"
@@ -70,12 +87,13 @@ jobs:
           export ANDROID_PLATFORM="android-24"
 
           cd android
+          set -o pipefail
           if [ -x "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleRelease --stacktrace
+            ./gradlew assembleRelease --stacktrace 2>&1 | tee /tmp/gradle.log
           elif [ -x "../gradle/gradle-8.11.1/bin/gradle" ]; then
             chmod +x ../gradle/gradle-8.11.1/bin/gradle
-            ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
+            ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace 2>&1 | tee /tmp/gradle.log
           else
             echo "Gradle not found; workspace contents:"
             ls -la .. .
@@ -87,13 +105,17 @@ jobs:
           test -n "$APK_PATH"
           cp "$APK_PATH" ../touchHLE.apk
 
+      - name: Show real build error
+        if: failure()
+        run: |
+          grep -nE "FAILURE:|Execution failed for task|CXX1102|NDK is not installed|error:|CMake Error|No such file" /tmp/gradle.log | head -n 30 || true
+
       - name: Debug sdl2-sys build failure
         if: failure()
         run: |
           which ninja cmake || true
           find . -maxdepth 5 -path '*sdl2-sys*' 2>/dev/null | head -n 30 || true
           grep -rnE "CMake Error|error:|No such file|ninja" target android/target 2>/dev/null | tail -n 25 || true
-
 
       - name: Upload Android APK artifact
         if: success()
