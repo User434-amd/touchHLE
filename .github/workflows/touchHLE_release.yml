@@ -121,7 +121,13 @@ jobs:
           ls -la "$ANDROID_SDK_ROOT/ndk"
 
       - name: Generate local.properties file
-        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local properties 
+      
+      - name: Debug NDK and repo references
+        run: |
+          grep -rn "25\.0\.5\.1" . || echo "No literal 25.0.5.1 in repo"
+          ls -la "$ANDROID_SDK_ROOT/ndk" "/usr/local/lib/android/sdk/ndk" || true
+          cat "$(find "$PWD/android-ndk" -maxdepth 3 -name "source.properties" | head -n 1)" || true
 
       - name: Build for Android
         run: |
