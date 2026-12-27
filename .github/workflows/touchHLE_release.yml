@@ -135,7 +135,6 @@ jobs:
 
       - name: Build for Android
         run: |
-          set -euo pipefail
           export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
           export ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653
           export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
@@ -144,9 +143,16 @@ jobs:
           unset GRADLE_HOME
 
           TOOLCHAIN="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
-          ls -la "$TOOLCHAIN"
-          ls -la "${{ github.workspace }}/vendor/cmake/bin/cmake"
-          pwd
+          export PATH="${{ github.workspace }}/vendor/cmake/bin:$PATH"
+          export CMAKE="${{ github.workspace }}/vendor/cmake/bin/cmake"
+          export CMAKE_TOOLCHAIN_FILE_aarch64-linux-android="$TOOLCHAIN"
+          export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$TOOLCHAIN"
+          export TARGET_CMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
+
+          cd android
+          ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
+
 
 
 
