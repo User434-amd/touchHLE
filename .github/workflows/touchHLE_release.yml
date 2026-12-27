@@ -129,8 +129,9 @@ jobs:
           ../gradle/gradle-8.11.1/bin/gradle assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
         env:
-          ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/25.0.5.1'
+          ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
           CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
+
 
       - uses: actions/upload-artifact@v4
         with:
