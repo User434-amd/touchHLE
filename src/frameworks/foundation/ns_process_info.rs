@@ -64,6 +64,12 @@ pub const CLASSES: ClassExports = objc_classes! {
     msg![env; main_bundle objectForInfoDictionaryKey:name_key]
 }
 
-@end
+    - (id)environment {
+        assert_process_info_singleton(env, this); // TODO
+        let dict_class: id = msg_class![env; NSDictionary dictionary];
+        dict_class
+    }
+
+    @end
 
 };
