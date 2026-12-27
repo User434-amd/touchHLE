@@ -92,8 +92,13 @@ jobs:
         name: Extract Android NDK
         run: mkdir -p android-ndk && unzip -q android-ndk-r25c-linux.zip -d android-ndk
 
+      
       - name: Link Android NDK
-        run: ln -s $PWD'/android-ndk/android-ndk-r25c' $ANDROID_SDK_ROOT'/ndk/25.2.9519653'
+        run: |
+          mkdir -p "$ANDROID_SDK_ROOT/ndk"
+          ln -sfn "$PWD/android-ndk/android-ndk-r25c" "$ANDROID_SDK_ROOT/ndk/25.2.9519653"
+          ln -sfn "$PWD/android-ndk/android-ndk-r25c" "$ANDROID_SDK_ROOT/ndk/25.0.5.1"
+
 
       - name: Generate local.properties file
         run: echo 'sdk.dir='$ANDROID_SDK_ROOT > android/local.properties
